@@ -32,6 +32,12 @@ of this repository, export `GRAPPA_SCRIPT_URL` before running the command:
 export GRAPPA_SCRIPT_URL="https://raw.githubusercontent.com/kerdx/proxmox-grappa/<branch>"
 ```
 
+The framework source has moved before, so the bootstrap tries the official
+GitHub path and then the community-scripts Forgejo instance, and reports every
+URL it tried when none responds. Export `PROXMOXVE_URL` to force a single base
+that serves `misc/build.func`; the bootstrap refuses to continue rather than
+sourcing a framework whose installer origin could not be redirected.
+
 ## What it deploys
 
 - An unprivileged Debian 13 LXC with Docker, nesting, keyctl and mknod.

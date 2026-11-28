@@ -8,27 +8,62 @@
 # and promoted by the community-scripts maintainers.
 
 GRAPPA_SCRIPT_URL="${GRAPPA_SCRIPT_URL:-https://raw.githubusercontent.com/kerdx/proxmox-grappa/main}"
-PROXMOXVE_URL="${PROXMOXVE_URL:-${PROXMOXVED_URL:-https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main}}"
+GRAPPA_SCRIPT_URL="${GRAPPA_SCRIPT_URL%/}"
+PROXMOXVE_URL="${PROXMOXVE_URL:-${PROXMOXVED_URL:-}}"
+PROXMOXVE_URL="${PROXMOXVE_URL%/}"
+
+# The framework has changed hosts before. Keep the candidate list explicit so a
+# relocation fails with the URLs that were tried instead of a bare curl 404.
+if [[ -n "$PROXMOXVE_URL" ]]; then
+  framework_candidates=("$PROXMOXVE_URL")
+else
+  framework_candidates=(
+    "https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main"
+    "https://git.community-scripts.org/community-scripts/ProxmoxVE/raw/branch/main"
+  )
+fi
+
 GRAPPA_SCRIPT_ROOT="$(mktemp -d)"
+GRAPPA_FRAMEWORK="${GRAPPA_SCRIPT_ROOT}/misc/build.func"
 mkdir -p "${GRAPPA_SCRIPT_ROOT}/misc"
 
-if ! curl -fsSL "${PROXMOXVE_URL}/misc/build.func" \
-  -o "${GRAPPA_SCRIPT_ROOT}/misc/build.func"; then
-  echo "Unable to download the Proxmox VE Community Scripts framework." >&2
+framework_url=""
+for candidate in "${framework_candidates[@]}"; do
+  if curl -fsSL "${candidate}/misc/build.func" -o "$GRAPPA_FRAMEWORK" 2>/dev/null \
+    && [[ -s "$GRAPPA_FRAMEWORK" ]]; then
+    framework_url="$candidate"
+    break
+  fi
+done
+
+if [[ -z "$framework_url" ]]; then
+  echo "Unable to download misc/build.func from any framework source:" >&2
+  printf '  %s\n' "${framework_candidates[@]/%//misc/build.func}" >&2
+  echo "Set PROXMOXVE_URL to a base that serves misc/build.func and retry." >&2
   exit 1
 fi
 
-# The legacy ProxmoxVE build helper hard-codes its installer origin. Redirect
-# only that path so the shared framework still comes from the official source.
-sed -i \
-  's|https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/install/|${GRAPPA_SCRIPT_URL}/install/|g' \
-  "${GRAPPA_SCRIPT_ROOT}/misc/build.func"
+# The shared helper hard-codes the origin of the app installer scripts. Serve
+# install/ from this repository whatever host the framework itself came from.
+install_origin='https?://[^"'"'"'[:space:]#]+/install/'
+sed -E -i "s#${install_origin}#\${GRAPPA_SCRIPT_URL}/install/#g" "$GRAPPA_FRAMEWORK"
 
-trap 'rm -rf "$GRAPPA_SCRIPT_ROOT"' EXIT 
+if ! grep -qF '${GRAPPA_SCRIPT_URL}/install/' "$GRAPPA_FRAMEWORK"; then
+  echo "Could not redirect the installer origin to ${GRAPPA_SCRIPT_URL}." >&2
+  echo "The framework layout changed; review this bootstrap before using it." >&2
+  exit 1
+fi
+
+if ! bash -n "$GRAPPA_FRAMEWORK"; then
+  echo "The patched framework is not valid shell; refusing to source it." >&2
+  exit 1
+fi
+
+trap 'rm -rf "$GRAPPA_SCRIPT_ROOT"' EXIT
 
 export GRAPPA_SCRIPT_URL
-export COMMUNITY_SCRIPTS_URL="$PROXMOXVE_URL"
-source "${GRAPPA_SCRIPT_ROOT}/misc/build.func"
+export COMMUNITY_SCRIPTS_URL="$framework_url"
+source "$GRAPPA_FRAMEWORK"
 
 APP="Grappa"
 GRAPPA_REPOSITORY="vjt/grappa-irc"
