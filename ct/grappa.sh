@@ -132,6 +132,25 @@ function latest_grappa_version() {
     | head -n 1
 }
 
+# The shared framework points the container's update command at its own ct
+# script, which does not exist for Grappa yet. Until this script is accepted
+# upstream, point it at this repository so `update` reaches update_script here.
+# It is written from the host after build_container so it cannot be overwritten
+# by the framework's own version.
+function install_update_command() {
+  local wrapper
+  wrapper="$(mktemp)"
+  umask 022
+  cat >"$wrapper" <<EOF
+#!/usr/bin/env bash
+exec bash -c "\$(curl -fsSL ${GRAPPA_SCRIPT_URL}/ct/grappa.sh)"
+EOF
+  pct push "$CTID" "$wrapper" /usr/bin/update --perms 755
+  local status=$?
+  rm -f "$wrapper"
+  return $status
+}
+
 function update_script() {
   header_info
   check_container_storage
@@ -192,6 +211,12 @@ function update_script() {
 
 start
 build_container
+
+if ! install_update_command; then
+  msg_error "Unable to install the update command in the container."
+  exit 1
+fi
+
 description
 
 msg_ok "Completed successfully!\n"

@@ -80,7 +80,8 @@ The command prompts for the password.
 - Health: `docker exec grappa curl -fsS http://localhost:4000/healthz`
 - Manual application update: run `update` from the LXC shell. It reads the
   latest stable GitHub release, performs the update, and fails if Grappa is not
-  healthy afterward.
+  healthy afterward. The container's `update` command targets this repository's
+  `ct/grappa.sh` until the script is accepted upstream.
 - Stop temporarily: `docker stop grappa`
 
 ## Backup and restore
