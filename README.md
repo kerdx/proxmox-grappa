@@ -32,11 +32,14 @@ of this repository, export `GRAPPA_SCRIPT_URL` before running the command:
 export GRAPPA_SCRIPT_URL="https://raw.githubusercontent.com/kerdx/proxmox-grappa/<branch>"
 ```
 
-The framework source has moved before, so the bootstrap tries the official
-GitHub path and then the community-scripts Forgejo instance, and reports every
-URL it tried when none responds. Export `PROXMOXVE_URL` to force a single base
-that serves `misc/build.func`; the bootstrap refuses to continue rather than
-sourcing a framework whose installer origin could not be redirected.
+The shared engine lives in `community-scripts/core` since August 2026: the
+`misc/*.func` bundles in `ProxmoxVE` were removed on 31 October 2026, so the
+bootstrap sources `core/build.func` from the engine repository itself. The
+engine resolves the scripts repository separately, and this script pins it to
+itself, which is how `install/grappa-install.sh` and the container's `update`
+command are found.
+Export `COMMUNITY_SCRIPTS_CORE_URL` to pin the engine to a specific commit for a
+reproducible test.
 
 ## What it deploys
 

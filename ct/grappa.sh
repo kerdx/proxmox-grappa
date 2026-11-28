@@ -4,66 +4,24 @@
 # License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://github.com/vjt/grappa-irc
 #
-# Development entry point: this script targets ProxmoxVED until it is accepted
-# and promoted by the community-scripts maintainers.
+# Development entry point: this repository serves both the ct script and the
+# install half, while the shared engine comes from community-scripts/core until
+# the script is accepted by the community-scripts maintainers.
 
 GRAPPA_SCRIPT_URL="${GRAPPA_SCRIPT_URL:-https://raw.githubusercontent.com/kerdx/proxmox-grappa/main}"
 GRAPPA_SCRIPT_URL="${GRAPPA_SCRIPT_URL%/}"
-PROXMOXVE_URL="${PROXMOXVE_URL:-${PROXMOXVED_URL:-}}"
-PROXMOXVE_URL="${PROXMOXVE_URL%/}"
 
-# The framework has changed hosts before. Keep the candidate list explicit so a
-# relocation fails with the URLs that were tried instead of a bare curl 404.
-if [[ -n "$PROXMOXVE_URL" ]]; then
-  framework_candidates=("$PROXMOXVE_URL")
-else
-  framework_candidates=(
-    "https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main"
-    "https://git.community-scripts.org/community-scripts/ProxmoxVE/raw/branch/main"
-  )
-fi
-
-GRAPPA_SCRIPT_ROOT="$(mktemp -d)"
-GRAPPA_FRAMEWORK="${GRAPPA_SCRIPT_ROOT}/misc/build.func"
-mkdir -p "${GRAPPA_SCRIPT_ROOT}/misc"
-
-framework_url=""
-for candidate in "${framework_candidates[@]}"; do
-  if curl -fsSL "${candidate}/misc/build.func" -o "$GRAPPA_FRAMEWORK" 2>/dev/null \
-    && [[ -s "$GRAPPA_FRAMEWORK" ]]; then
-    framework_url="$candidate"
-    break
-  fi
-done
-
-if [[ -z "$framework_url" ]]; then
-  echo "Unable to download misc/build.func from any framework source:" >&2
-  printf '  %s\n' "${framework_candidates[@]/%//misc/build.func}" >&2
-  echo "Set PROXMOXVE_URL to a base that serves misc/build.func and retry." >&2
-  exit 1
-fi
-
-# The shared helper hard-codes the origin of the app installer scripts. Serve
-# install/ from this repository whatever host the framework itself came from.
-install_origin='https?://[^"'"'"'[:space:]#]+/install/'
-sed -E -i "s#${install_origin}#\${GRAPPA_SCRIPT_URL}/install/#g" "$GRAPPA_FRAMEWORK"
-
-if ! grep -qF '${GRAPPA_SCRIPT_URL}/install/' "$GRAPPA_FRAMEWORK"; then
-  echo "Could not redirect the installer origin to ${GRAPPA_SCRIPT_URL}." >&2
-  echo "The framework layout changed; review this bootstrap before using it." >&2
-  exit 1
-fi
-
-if ! bash -n "$GRAPPA_FRAMEWORK"; then
-  echo "The patched framework is not valid shell; refusing to source it." >&2
-  exit 1
-fi
-
-trap 'rm -rf "$GRAPPA_SCRIPT_ROOT"' EXIT
-
+# The shared engine moved out of ProxmoxVE into its own repository in August
+# 2026, and ProxmoxVE/main/misc/*.func was removed on 31 October 2026. Core
+# resolves the engine and the script repository independently:
+# COMMUNITY_SCRIPTS_CORE_URL selects the engine, while _CS_DEFAULT_URL tells it
+# where this script lives, which is how install/grappa-install.sh and the
+# container's update command are resolved.
 export GRAPPA_SCRIPT_URL
-export COMMUNITY_SCRIPTS_URL="$framework_url"
-source "$GRAPPA_FRAMEWORK"
+_CS_DEFAULT_URL="$GRAPPA_SCRIPT_URL"
+_cs_boot="${COMMUNITY_SCRIPTS_CORE_DIR:-$(dirname "${BASH_SOURCE[0]}")/../../core}/core/build.func"
+source "$_cs_boot" 2>/dev/null \
+  || source <(curl -fsSL "${COMMUNITY_SCRIPTS_CORE_URL:-https://raw.githubusercontent.com/community-scripts/core/main}/core/build.func")
 
 APP="Grappa"
 GRAPPA_REPOSITORY="vjt/grappa-irc"
@@ -132,25 +90,6 @@ function latest_grappa_version() {
     | head -n 1
 }
 
-# The shared framework points the container's update command at its own ct
-# script, which does not exist for Grappa yet. Until this script is accepted
-# upstream, point it at this repository so `update` reaches update_script here.
-# It is written from the host after build_container so it cannot be overwritten
-# by the framework's own version.
-function install_update_command() {
-  local wrapper
-  wrapper="$(mktemp)"
-  umask 022
-  cat >"$wrapper" <<EOF
-#!/usr/bin/env bash
-exec bash -c "\$(curl -fsSL ${GRAPPA_SCRIPT_URL}/ct/grappa.sh)"
-EOF
-  pct push "$CTID" "$wrapper" /usr/bin/update --perms 755
-  local status=$?
-  rm -f "$wrapper"
-  return $status
-}
-
 function update_script() {
   header_info
   check_container_storage
@@ -211,12 +150,6 @@ function update_script() {
 
 start
 build_container
-
-if ! install_update_command; then
-  msg_error "Unable to install the update command in the container."
-  exit 1
-fi
-
 description
 
 msg_ok "Completed successfully!\n"
