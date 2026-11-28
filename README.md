@@ -2,22 +2,22 @@
 
 Development version of a Proxmox VE Helper-Script for
 [grappa-irc](https://github.com/vjt/grappa-irc). New community scripts are
-developed in ProxmoxVED first; this code is not yet submitted or production
-tested.
+developed in ProxmoxVED before they reach ProxmoxVE; this one is not yet
+submitted or production tested.
 
 ## Development test
 
-The repository contains the Grappa-specific scripts; the shared Proxmox VE
-Community Scripts framework is loaded from its official source. From a
-disposable Proxmox node, run the following as `root`:
+The repository contains the Grappa-specific scripts; the shared engine is
+loaded from the official `community-scripts/core` repository. From a disposable
+Proxmox node, run the following as `root`:
 
 ```sh
 var_phx_host=192.168.1.50 \
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/kerdx/proxmox-grappa/main/ct/grappa.sh)"
 ```
 
-The installer resolves the latest stable Grappa release automatically. To pin a specific
-release for a reproducible test, set `var_grappa_version` explicitly:
+The installer resolves the latest stable Grappa release automatically. To pin a
+specific release for a reproducible test, set `var_grappa_version` explicitly:
 
 ```sh
 var_phx_host=192.168.1.50 \
@@ -34,19 +34,20 @@ export GRAPPA_SCRIPT_URL="https://raw.githubusercontent.com/kerdx/proxmox-grappa
 
 The shared engine lives in `community-scripts/core` since August 2026: the
 `misc/*.func` bundles in `ProxmoxVE` were removed on 31 October 2026, so the
-bootstrap sources `core/build.func` from the engine repository itself. The
-engine resolves the scripts repository separately, and this script pins it to
-itself, which is how `install/grappa-install.sh` and the container's `update`
-command are found.
-Export `COMMUNITY_SCRIPTS_CORE_URL` to pin the engine to a specific commit for a
-reproducible test.
+bootstrap sources `core/build.func` directly from that repository. The engine
+resolves the scripts repository separately, and this script pins it to itself,
+which is how `install/grappa-install.sh` and the container's `update` command
+are found.
+
+Export `COMMUNITY_SCRIPTS_CORE_URL` to pin the engine to a specific commit for
+a reproducible test.
 
 ## What it deploys
 
 - An unprivileged Debian 13 LXC with Docker, nesting, keyctl and mknod.
-- The latest stable Grappa release at installation time, resolved from GitHub for
-  both the bootstrap code and the OCI image. A specific valid release tag can be
-  pinned through `var_grappa_version`.
+- The latest stable Grappa release at installation time, resolved from GitHub
+  for both the bootstrap code and the OCI image. A specific valid release tag
+  can be pinned through `var_grappa_version`.
 - The application state in the `grappa-data` Docker volume and its production
   environment in `/opt/grappa/grappa.env`.
 - Helper-Script state in `/opt/grappa/grappa-helper.env`, including the
@@ -63,8 +64,10 @@ LAN-only access.
 
 For an HTTPS reverse proxy, set `var_phx_host` to the exact DNS hostname before
 installation. This value is used by Grappa for origin checks and generated
-links. After deployment, change `PHX_HOST` in `/opt/grappa/grappa.env` if the
-public hostname changes, then run `update` in the LXC to recreate the service.
+links. If the public hostname changes after deployment, update `PHX_HOST` in
+`/opt/grappa/grappa.env` and restart the service so the new value is loaded:
+`update` refreshes Grappa only when a newer release exists, so it will not
+recreate a container that is already on the latest release.
 
 ## First administrator
 
@@ -84,7 +87,8 @@ The command prompts for the password.
 - Manual application update: run `update` from the LXC shell. It reads the
   latest stable GitHub release, performs the update, and fails if Grappa is not
   healthy afterward. The container's `update` command targets this repository's
-  `ct/grappa.sh` until the script is accepted upstream.
+  `ct/grappa.sh` until the script is accepted upstream, and reloads the shared
+  engine from `community-scripts/core/main`.
 - Stop temporarily: `docker stop grappa`
 
 ## Backup and restore
